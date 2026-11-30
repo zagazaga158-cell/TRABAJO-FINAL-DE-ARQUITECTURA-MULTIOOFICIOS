@@ -120,7 +120,7 @@ export function createApiRouter(deps: ApiRouterDependencies): Router {
   // Cotizador Financiero Escrow (Garantía 10% + IGV 18%)
   router.post('/api/escrow/quote', (req, res) => {
     const result = deps.quoteEscrow.execute(req.body || {});
-    if (!result.ok) {
+    if ('error' in result) {
       res.status(result.statusCode).json({ ok: false, error: result.error });
       return;
     }
@@ -142,7 +142,7 @@ export function createApiRouter(deps: ApiRouterDependencies): Router {
   // Culqi Charge Execution
   router.post('/api/payments/culqi/charge', async (req, res) => {
     const result = await deps.processCulqiCharge.execute(req.body || {});
-    if (!result.ok) {
+    if ('error' in result) {
       res.status(result.statusCode).json({ ok: false, error: result.error });
       return;
     }
@@ -163,7 +163,7 @@ export function createApiRouter(deps: ApiRouterDependencies): Router {
   // Ensure Conversation
   router.post('/api/chat/conversations/ensure', (req, res) => {
     const result = deps.ensureConversation.execute(req.body || {});
-    if (!result.ok) {
+    if ('error' in result) {
       res.status(result.statusCode).json({ ok: false, error: result.error });
       return;
     }
@@ -173,7 +173,7 @@ export function createApiRouter(deps: ApiRouterDependencies): Router {
   // Send Message over HTTP + WS Broadcast
   router.post('/api/chat/messages', (req, res) => {
     const result = deps.sendChatMessage.execute(req.body || {});
-    if (!result.ok) {
+    if ('error' in result) {
       res.status(result.statusCode).json({ ok: false, error: result.error });
       return;
     }
@@ -183,7 +183,7 @@ export function createApiRouter(deps: ApiRouterDependencies): Router {
   // Automatic Multichannel Dispatch (Chat + SMTP + WhatsApp)
   router.post('/api/notifications/dispatch-order', async (req, res) => {
     const result = await deps.dispatchOrder.execute(req.body || {});
-    if (!result.ok) {
+    if ('error' in result) {
       res.status(result.statusCode).json({ ok: false, error: result.error });
       return;
     }

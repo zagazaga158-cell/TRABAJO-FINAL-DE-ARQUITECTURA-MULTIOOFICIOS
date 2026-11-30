@@ -70,12 +70,12 @@ export class ProcessCulqiChargeUseCase {
     | { ok: false; statusCode: 400 | 502; error: string }
   > {
     const validated = validateCulqiChargeBody(rawBody);
-    if (!validated.ok) {
+    if ('error' in validated) {
       return { ok: false, statusCode: 400, error: validated.error };
     }
 
     const result = await this.gateway.charge(validated.value);
-    if (!result.ok) {
+    if ('error' in result) {
       return result;
     }
 

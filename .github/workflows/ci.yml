@@ -42,7 +42,9 @@ jobs:
           retention-days: 14
 
       - name: Validación de Atributos de Calidad — Simulación progresiva hasta 2,000 VUs
-        run: npm run test:load
+        run: |
+          ulimit -n 65536 || true
+          npm run test:load
 
       - name: Subir evidencia de rendimiento (2,000 VUs)
         if: always()
