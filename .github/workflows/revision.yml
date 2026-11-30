@@ -1,0 +1,38 @@
+
+name: Revision del Proyecto
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Revisar TypeScript
+        run: npm run typecheck --if-present
+
+      - name: Ejecutar pruebas
+        run: npm test --if-present
+
+      - name: Compilar proyecto
+        run: npm run build
+
+      - name: Revisar vulnerabilidades
+        run: npm audit --audit-level=high
+        continue-on-error: true
