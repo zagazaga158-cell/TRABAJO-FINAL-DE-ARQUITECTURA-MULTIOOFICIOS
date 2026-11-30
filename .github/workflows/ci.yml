@@ -17,10 +17,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout código fuente
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Configurar Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
@@ -36,7 +36,7 @@ jobs:
 
       - name: Subir reporte de cobertura Jest (HTML + LCOV + JSON)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: jest-coverage-report
           path: coverage/
@@ -49,7 +49,7 @@ jobs:
 
       - name: Subir evidencia de rendimiento (2,000 VUs)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: load-2000vu-evidence
           path: docs/evidencias/load-2000vu-results.json
@@ -59,7 +59,7 @@ jobs:
         run: npm run build
 
       - name: Guardar artefacto dist/
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-dist
           path: dist/
@@ -71,10 +71,10 @@ jobs:
     needs: quality-and-tests
     steps:
       - name: Checkout código fuente
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Configurar Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
@@ -90,7 +90,7 @@ jobs:
 
       - name: Subir reporte HTML de Playwright
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
           path: playwright-report/
@@ -102,7 +102,7 @@ jobs:
     needs: quality-and-tests
     steps:
       - name: Checkout código fuente
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Compilar imagen Docker
         run: docker build -t trabajaya-peru:ci-${{ github.sha }} .

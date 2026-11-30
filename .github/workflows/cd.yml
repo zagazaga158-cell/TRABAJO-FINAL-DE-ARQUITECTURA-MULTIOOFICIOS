@@ -31,10 +31,10 @@ jobs:
       image_tag: ${{ steps.meta.outputs.version }}
     steps:
       - name: Checkout código fuente
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Login en GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -42,7 +42,7 @@ jobs:
 
       - name: Generar etiquetas de versión (SHA / SemVer)
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
@@ -51,7 +51,7 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Build y Push de imagen inmutable
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: true
@@ -67,7 +67,7 @@ jobs:
       url: https://staging.trabajaya.pe
     steps:
       - name: Checkout para scripts de verificación
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Desplegar imagen en Staging (Cloud Run / Docker Host)
         env:
