@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import {
   formatPeruDateTime,
   formatPeruTime,
+  normalizePhone,
   type AppendMessageInput,
   type CulqiTransactionRecord,
   type DispatchLogEntry,
@@ -15,6 +16,141 @@ import type {
   DispatchLogRepository
 } from '../../domain/ports';
 import { withTransaction } from './postgresPool';
+
+/**
+ * Error de validación de longitud / esquema antes de enviar consultas a PostgreSQL.
+ * Evita errores SQL 22001 (string_data_right_truncation) sin recortar silenciosamente datos.
+ */
+export class RepositoryValidationError extends Error {
+  public readonly statusCode = 400;
+
+  constructor(
+    public readonly field: string,
+    public readonly maxLength: number
+  ) {
+    super(`El campo "${field}" excede la longitud máxima permitida (${maxLength} caracteres).`);
+    this.name = 'RepositoryValidationError';
+  }
+}
+
+const CHAT_CONVERSATION_MAX_LENGTHS = {
+  conversationId: 120,
+  ordenId: 40,
+  imprevistoId: 40,
+  servicioTitulo: 200,
+  clienteId: 40,
+  clienteNombre: 180,
+  clienteDni: 20,
+  clienteTelefono: 25,
+  trabajadorId: 40,
+  trabajadorNombre: 180,
+  trabajadorDni: 20,
+  trabajadorTelefono: 25,
+  trabajadorInstitucion: 160
+} as const;
+
+const CHAT_MESSAGE_MAX_LENGTHS = {
+  messageId: 80,
+  conversationId: 120,
+  senderId: 40,
+  senderName: 180,
+  senderRole: 20
+} as const;
+
+function assertMaxLength(field: string, value: string | null | undefined, maxLength: number): void {
+  if (typeof value === 'string' && value.length > maxLength) {
+    throw new RepositoryValidationError(field, maxLength);
+  }
+}
+
+function validateConversationFieldLengths(fields: {
+  conversationId?: string | null;
+  ordenId?: string | null;
+  imprevistoId?: string | null;
+  servicioTitulo?: string | null;
+  clienteId?: string | null;
+  clienteNombre?: string | null;
+  clienteDni?: string | null;
+  clienteTelefono?: string | null;
+  trabajadorId?: string | null;
+  trabajadorNombre?: string | null;
+  trabajadorDni?: string | null;
+  trabajadorTelefono?: string | null;
+  trabajadorInstitucion?: string | null;
+}): void {
+  assertMaxLength('conversationId', fields.conversationId, CHAT_CONVERSATION_MAX_LENGTHS.conversationId);
+  assertMaxLength('ordenId', fields.ordenId, CHAT_CONVERSATION_MAX_LENGTHS.ordenId);
+  assertMaxLength('imprevistoId', fields.imprevistoId, CHAT_CONVERSATION_MAX_LENGTHS.imprevistoId);
+  assertMaxLength('servicioTitulo', fields.servicioTitulo, CHAT_CONVERSATION_MAX_LENGTHS.servicioTitulo);
+  assertMaxLength('clienteId', fields.clienteId, CHAT_CONVERSATION_MAX_LENGTHS.clienteId);
+  assertMaxLength('clienteNombre', fields.clienteNombre, CHAT_CONVERSATION_MAX_LENGTHS.clienteNombre);
+  assertMaxLength('clienteDni', fields.clienteDni, CHAT_CONVERSATION_MAX_LENGTHS.clienteDni);
+  assertMaxLength('clienteTelefono', fields.clienteTelefono, CHAT_CONVERSATION_MAX_LENGTHS.clienteTelefono);
+  assertMaxLength('trabajadorId', fields.trabajadorId, CHAT_CONVERSATION_MAX_LENGTHS.trabajadorId);
+  assertMaxLength('trabajadorNombre', fields.trabajadorNombre, CHAT_CONVERSATION_MAX_LENGTHS.trabajadorNombre);
+  assertMaxLength('trabajadorDni', fields.trabajadorDni, CHAT_CONVERSATION_MAX_LENGTHS.trabajadorDni);
+  assertMaxLength('trabajadorTelefono', fields.trabajadorTelefono, CHAT_CONVERSATION_MAX_LENGTHS.trabajadorTelefono);
+  assertMaxLength(
+    'trabajadorInstitucion',
+    fields.trabajadorInstitucion,
+    CHAT_CONVERSATION_MAX_LENGTHS.trabajadorInstitucion
+  );
+}
+
+function validateMessageFieldLengths(fields: {
+  messageId?: string | null;
+  conversationId?: string | null;
+  senderId?: string | null;
+  senderName?: string | null;
+  senderRole?: string | null;
+}): void {
+  assertMaxLength('messageId', fields.messageId, CHAT_MESSAGE_MAX_LENGTHS.messageId);
+  assertMaxLength('conversationId', fields.conversationId, CHAT_MESSAGE_MAX_LENGTHS.conversationId);
+  assertMaxLength('senderId', fields.senderId, CHAT_MESSAGE_MAX_LENGTHS.senderId);
+  assertMaxLength('senderName', fields.senderName, CHAT_MESSAGE_MAX_LENGTHS.senderName);
+  assertMaxLength('senderRole', fields.senderRole, CHAT_MESSAGE_MAX_LENGTHS.senderRole);
+}
+
+/**
+ * Regla de seguridad anti-apropiación para promoción de conversaciones de `GUEST` a usuario registrado:
+ * - Solo permite promover si la conversación actual es anónima (`null` o `'GUEST'`).
+ * - Nunca permite que el trabajador asignado se apropie del rol de cliente.
+ * - Exige prueba verificable de identidad compartida (teléfono normalizado o DNI existente en la conversación).
+ * - Si la conversación anónima no tiene teléfono ni DNI registrable, deniega la promoción (*fail-closed*).
+ */
+function canSafelyPromoteGuestOwner(
+  existingRow: ConversationRow,
+  payload: EnsureConversationInput
+): boolean {
+  const incomingClientId = (payload.clienteId || '').trim();
+  if (!incomingClientId || incomingClientId === 'GUEST') {
+    return false;
+  }
+
+  const isExistingGuest = !existingRow.cliente_id || existingRow.cliente_id === 'GUEST';
+  if (!isExistingGuest) {
+    return false;
+  }
+
+  if (existingRow.trabajador_id && incomingClientId === existingRow.trabajador_id) {
+    return false;
+  }
+
+  const existingPhone = normalizePhone(existingRow.cliente_telefono || '');
+  const incomingPhone = normalizePhone(payload.clienteTelefono || '');
+  const existingDni = (existingRow.cliente_dni || '').trim();
+  const incomingDni = (payload.clienteDni || '').trim();
+
+  if (existingPhone && incomingPhone && existingPhone === incomingPhone) {
+    return true;
+  }
+
+  if (existingDni && incomingDni && existingDni === incomingDni) {
+    return true;
+  }
+
+  return false;
+}
 
 /**
  * Adaptadores de Persistencia PostgreSQL (Clean Architecture — Capa 3 Infraestructura)
@@ -252,6 +388,8 @@ export class PostgresChatRepository implements ChatRepository {
   }
 
   async upsertConversation(payload: EnsureConversationInput): Promise<ServerConversation> {
+    validateConversationFieldLengths(payload);
+
     return withTransaction(this.pool, async client => {
       const existingResult = await client.query<ConversationRow>(
         `SELECT ${SELECT_CONVERSATION_COLUMNS}
@@ -271,6 +409,24 @@ export class PostgresChatRepository implements ChatRepository {
           ? 'Anónimo (No registrado)'
           : payload.clienteNombre || 'Usuario Registrado';
         const resolvedClienteDni = isGuestClient ? null : payload.clienteDni ?? null;
+
+        const insertValues = {
+          conversationId: payload.conversationId,
+          ordenId: payload.ordenId ?? null,
+          imprevistoId: payload.imprevistoId ?? null,
+          servicioTitulo: payload.servicioTitulo || 'Consulta de Servicio',
+          clienteId: resolvedClienteId,
+          clienteNombre: resolvedClienteName,
+          clienteDni: resolvedClienteDni,
+          clienteTelefono: payload.clienteTelefono ?? null,
+          trabajadorId: payload.trabajadorId ?? null,
+          trabajadorNombre: payload.trabajadorNombre || 'Especialista',
+          trabajadorDni: payload.trabajadorDni ?? null,
+          trabajadorTelefono: payload.trabajadorTelefono || '',
+          trabajadorAvatar: payload.trabajadorAvatar || '👨‍🔧',
+          trabajadorInstitucion: payload.trabajadorInstitucion || 'SENATI'
+        };
+        validateConversationFieldLengths(insertValues);
 
         const inserted = await client.query<ConversationRow>(
           `INSERT INTO chat_conversations (
@@ -294,20 +450,20 @@ export class PostgresChatRepository implements ChatRepository {
            )
            RETURNING ${SELECT_CONVERSATION_COLUMNS}`,
           [
-            payload.conversationId,
-            payload.ordenId ?? null,
-            payload.imprevistoId ?? null,
-            payload.servicioTitulo || 'Consulta de Servicio',
-            resolvedClienteId,
-            resolvedClienteName,
-            resolvedClienteDni,
-            payload.clienteTelefono ?? null,
-            payload.trabajadorId ?? null,
-            payload.trabajadorNombre || 'Especialista',
-            payload.trabajadorDni ?? null,
-            payload.trabajadorTelefono || '',
-            payload.trabajadorAvatar || '👨‍🔧',
-            payload.trabajadorInstitucion || 'SENATI',
+            insertValues.conversationId,
+            insertValues.ordenId,
+            insertValues.imprevistoId,
+            insertValues.servicioTitulo,
+            insertValues.clienteId,
+            insertValues.clienteNombre,
+            insertValues.clienteDni,
+            insertValues.clienteTelefono,
+            insertValues.trabajadorId,
+            insertValues.trabajadorNombre,
+            insertValues.trabajadorDni,
+            insertValues.trabajadorTelefono,
+            insertValues.trabajadorAvatar,
+            insertValues.trabajadorInstitucion,
             now
           ]
         );
@@ -347,25 +503,28 @@ export class PostgresChatRepository implements ChatRepository {
         return mapConversationRow(inserted.rows[0], messages);
       }
 
-      const nextServicioTitulo = payload.servicioTitulo || existingRow.servicio_titulo;
-      const nextClienteId =
-        payload.clienteId && payload.clienteId !== 'GUEST' && !existingRow.cliente_id
-          ? payload.clienteId
-          : existingRow.cliente_id;
-      const nextClienteNombre =
-        payload.clienteNombre &&
-        payload.clienteId &&
+      const promotedGuestOwner = canSafelyPromoteGuestOwner(existingRow, payload);
+      const isSameRegisteredClient =
+        Boolean(payload.clienteId) &&
         payload.clienteId !== 'GUEST' &&
+        existingRow.cliente_id === payload.clienteId;
+      const canEnrichClientFields = promotedGuestOwner || isSameRegisteredClient;
+
+      const nextServicioTitulo = payload.servicioTitulo || existingRow.servicio_titulo;
+      const nextClienteId = promotedGuestOwner ? payload.clienteId! : existingRow.cliente_id;
+      const nextClienteNombre =
+        canEnrichClientFields &&
+        payload.clienteNombre &&
         (existingRow.cliente_nombre === 'Cliente' ||
           existingRow.cliente_nombre === 'Anónimo (No registrado)')
           ? payload.clienteNombre
           : existingRow.cliente_nombre;
       const nextClienteDni =
-        payload.clienteDni && payload.clienteId && payload.clienteId !== 'GUEST' && !existingRow.cliente_dni
+        canEnrichClientFields && payload.clienteDni && !existingRow.cliente_dni
           ? payload.clienteDni
           : existingRow.cliente_dni;
       const nextClienteTelefono =
-        payload.clienteTelefono && !existingRow.cliente_telefono
+        canEnrichClientFields && payload.clienteTelefono && !existingRow.cliente_telefono
           ? payload.clienteTelefono
           : existingRow.cliente_telefono;
       const nextTrabajadorId =
@@ -381,6 +540,20 @@ export class PostgresChatRepository implements ChatRepository {
       const nextTrabajadorAvatar = payload.trabajadorAvatar || existingRow.trabajador_avatar;
       const nextTrabajadorInstitucion =
         payload.trabajadorInstitucion || existingRow.trabajador_institucion;
+
+      validateConversationFieldLengths({
+        conversationId: existingRow.id,
+        servicioTitulo: nextServicioTitulo,
+        clienteId: nextClienteId,
+        clienteNombre: nextClienteNombre,
+        clienteDni: nextClienteDni,
+        clienteTelefono: nextClienteTelefono,
+        trabajadorId: nextTrabajadorId,
+        trabajadorNombre: nextTrabajadorNombre,
+        trabajadorDni: nextTrabajadorDni,
+        trabajadorTelefono: nextTrabajadorTelefono,
+        trabajadorInstitucion: nextTrabajadorInstitucion
+      });
 
       const updated = await client.query<ConversationRow>(
         `UPDATE chat_conversations
@@ -424,6 +597,17 @@ export class PostgresChatRepository implements ChatRepository {
     const trimmed = input.text.trim();
     if (!trimmed) return null;
 
+    const now = Date.now();
+    const msgId = input.messageId || `msg-${now}-${Math.random().toString(36).slice(2, 7)}`;
+
+    validateMessageFieldLengths({
+      messageId: msgId,
+      conversationId: input.conversationId,
+      senderId: input.senderId,
+      senderName: input.senderName,
+      senderRole: input.senderRole
+    });
+
     return withTransaction(this.pool, async client => {
       const convResult = await client.query<ConversationRow>(
         `SELECT ${SELECT_CONVERSATION_COLUMNS}
@@ -436,8 +620,6 @@ export class PostgresChatRepository implements ChatRepository {
       const convRow = convResult.rows[0];
       if (!convRow) return null;
 
-      const now = Date.now();
-      const msgId = input.messageId || `msg-${now}-${Math.random().toString(36).slice(2, 7)}`;
       const msgTimestamp = formatPeruTime();
 
       const insertResult = await client.query<ChatMessageRow>(
@@ -562,6 +744,8 @@ export class PostgresCulqiTransactionRepository implements CulqiTransactionRepos
 
   async save(tx: CulqiTransactionRecord): Promise<void> {
     // amount_soles es GENERATED ALWAYS AS (...) STORED; no debe incluirse en INSERT.
+    // ON CONFLICT DO NOTHING absorbe conflictos tanto por PK (id) como por UNIQUE (charge_id),
+    // garantizando idempotencia estricta sin duplicar cobros ni sobrescribir datos financieros existentes.
     await this.pool.query(
       `INSERT INTO culqi_transactions (
          id,
@@ -585,7 +769,7 @@ export class PostgresCulqiTransactionRepository implements CulqiTransactionRepos
        ) VALUES (
          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
        )
-       ON CONFLICT (id) DO NOTHING`,
+       ON CONFLICT DO NOTHING`,
       [
         tx.id,
         tx.chargeId,

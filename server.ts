@@ -243,7 +243,14 @@ export async function createAppServer(options?: {
         next(err);
         return;
       }
-      const errObj = err as Error & { code?: string };
+      const errObj = err as Error & { code?: string; statusCode?: number };
+      if (errObj?.statusCode === 400 && errObj.message) {
+        res.status(400).json({
+          ok: false,
+          error: errObj.message
+        });
+        return;
+      }
       const codePart = errObj?.code ? ` (${errObj.code})` : '';
       console.error(`[HTTP Error]${codePart}: ${errObj?.message || 'Error interno del servidor'}`);
       res.status(500).json({

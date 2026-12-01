@@ -66,14 +66,19 @@ export class ChatSocketServer implements ChatEventPublisher {
             }
           }
         } catch (err) {
+          const errObj = err as Error & { statusCode?: number };
+          const statusCode = errObj?.statusCode === 400 ? 400 : 500;
           const safeMsg = err instanceof Error ? err.message : 'Error procesando mensaje WS';
           console.error('[WS /ws/chat] Error procesando mensaje:', safeMsg);
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(
               JSON.stringify({
                 type: 'chat:error',
-                statusCode: 500,
-                error: 'No se pudo procesar el mensaje en este momento.'
+                statusCode,
+                error:
+                  statusCode === 400
+                    ? safeMsg
+                    : 'No se pudo procesar el mensaje en este momento.'
               })
             );
           }
