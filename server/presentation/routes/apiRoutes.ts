@@ -1,4 +1,11 @@
-import { Router, type Request, type Response } from 'express';
+import {
+  Router,
+  type Request,
+  type Response,
+  type NextFunction,
+  type RequestHandler
+} from 'express';
+
 import swaggerUi from 'swagger-ui-express';
 import type {
   GetServiceByIdUseCase,
@@ -32,6 +39,8 @@ export interface ApiRouterDependencies {
   listApprovedServices: ListApprovedServicesUseCase;
   getServiceById: GetServiceByIdUseCase;
   quoteEscrow: QuoteEscrowUseCase;
+  storageBackend?: 'postgresql' | 'json';
+  checkDatabase?: () => Promise<{ ok: boolean; latencyMs: number; error?: string }>;
 }
 
 function sendCachedJson<T>(
@@ -50,6 +59,18 @@ function sendCachedJson<T>(
     return;
   }
   res.json(value);
+}
+
+function asyncHandler(
+  handler: (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ) => Promise<void>
+): RequestHandler {
+  return (req, res, next) => {
+    Promise.resolve(handler(req, res, next)).catch(next);
+  };
 }
 
 /**
@@ -78,13 +99,31 @@ export function createApiRouter(deps: ApiRouterDependencies): Router {
   );
 
   // Healthcheck
-  router.get('/api/health', (_req, res) => {
-    res.json({
-      ok: true,
-      conversations: deps.chatRepo.count(),
-      architecture: 'Clean Architecture — Monolito Modular en Capas'
-    });
-  });
+  router.get(
+    '/api/health',
+    asyncHandler(async (_req, res) => {
+      const conversations = await deps.chatRepo.count();
+      const payload: Record<string, unknown> = {
+        ok: true,
+        conversations,
+        architecture: 'Clean Architecture — Monolito Modular en Capas'
+      };
+      if (deps.storageBackend) {
+        payload.storage = deps.storageBackend;
+      }
+      if (deps.checkDatabase) {
+        const dbHealth = await deps.checkDatabase();
+        payload.database = dbHealth;
+        if (!dbHealth.ok) {
+          payload.ok = false;
+          res.status(503).json(payload);
+          return;
+        }
+      }
+      res.json(payload);
+    })
+  );
+  
 
   // Observabilidad de Caché (LRU/TTL + Redis-ready Port)
   router.get('/api/cache/stats', (_req, res) => {
@@ -134,67 +173,106 @@ export function createApiRouter(deps: ApiRouterDependencies): Router {
   });
 
   // Culqi Transactions Ledger (Cache-Aside 30s + invalidación en POST /charge)
-  router.get('/api/payments/culqi/transactions', (req, res) => {
-    const { entry, cacheHit } = deps.listCulqiTransactions.execute();
-    sendCachedJson(req, res, entry.value, entry.etag, cacheHit, 'private, max-age=30');
-  });
+  router.get('/api/payments/culqi/transactions', asyncHandler(async (req, res) => {
+    const { entry, cacheHit } =
+      await deps.listCulqiTransactions.execute();
+
+    sendCachedJson(
+      req,
+      res,
+      entry.value,
+      entry.etag,
+      cacheHit,
+      'private, max-age=30'
+    );
+  }));
 
   // Culqi Charge Execution
-  router.post('/api/payments/culqi/charge', async (req, res) => {
+  router.post('/api/payments/culqi/charge', asyncHandler(async (req, res) => {
     const result = await deps.processCulqiCharge.execute(req.body || {});
     if ('error' in result) {
       res.status(result.statusCode).json({ ok: false, error: result.error });
       return;
     }
     res.json({ ok: true, transaction: result.transaction });
-  });
+  }));
 
   // Chat Conversations (Cache-Aside 15s + RBAC)
-  router.get('/api/chat/conversations', (req, res) => {
-    const { entry, cacheHit } = deps.listConversations.execute({
+  router.get('/api/chat/conversations', asyncHandler(async (req, res) => {
+    const { entry, cacheHit } = await deps.listConversations.execute({
       role: String(req.query.role || 'USUARIO'),
       userId: String(req.query.userId || '').trim(),
       dni: String(req.query.dni || '').trim(),
       telefono: String(req.query.telefono || '')
     });
-    sendCachedJson(req, res, entry.value, entry.etag, cacheHit, 'private, max-age=15');
-  });
+
+    sendCachedJson(
+      req,
+      res,
+      entry.value,
+      entry.etag,
+      cacheHit,
+      'private, max-age=15'
+    );
+  }));
 
   // Ensure Conversation
-  router.post('/api/chat/conversations/ensure', (req, res) => {
-    const result = deps.ensureConversation.execute(req.body || {});
-    if ('error' in result) {
-      res.status(result.statusCode).json({ ok: false, error: result.error });
-      return;
-    }
-    res.json({ ok: true, conversation: result.conversation });
-  });
+  router.post('/api/chat/conversations/ensure', asyncHandler(async (req, res) => {
+    const result = await deps.ensureConversation.execute(req.body || {});
 
-  // Send Message over HTTP + WS Broadcast
-  router.post('/api/chat/messages', (req, res) => {
-    const result = deps.sendChatMessage.execute(req.body || {});
     if ('error' in result) {
-      res.status(result.statusCode).json({ ok: false, error: result.error });
+      res.status(result.statusCode).json({
+        ok: false,
+        error: result.error
+      });
       return;
     }
-    res.json({ ok: true, message: result.message, conversation: result.conversation });
-  });
 
-  // Automatic Multichannel Dispatch (Chat + SMTP + WhatsApp)
-  router.post('/api/notifications/dispatch-order', async (req, res) => {
-    const result = await deps.dispatchOrder.execute(req.body || {});
-    if ('error' in result) {
-      res.status(result.statusCode).json({ ok: false, error: result.error });
-      return;
-    }
     res.json({
       ok: true,
-      emailStatus: result.emailStatus,
-      whatsappStatus: result.whatsappStatus,
-      chatDelivered: result.chatDelivered,
-      timestamp: result.timestamp
+      conversation: result.conversation
     });
-  });
+  }));
+
+
+  // Send Message over HTTP + WS Broadcast
+  router.post('/api/chat/messages', asyncHandler(async (req, res) => {
+    const result = await deps.sendChatMessage.execute(req.body || {});
+
+    if ('error' in result) {
+      res.status(result.statusCode).json({
+        ok: false,
+        error: result.error
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      message: result.message,
+      conversation: result.conversation
+    });
+  }));
+ 
+
+  // Automatic Multichannel Dispatch (Chat + SMTP + WhatsApp)
+  router.post(
+    '/api/notifications/dispatch-order',
+    asyncHandler(async (req, res) => {
+      const result = await deps.dispatchOrder.execute(req.body || {});
+      if ('error' in result) {
+        res.status(result.statusCode).json({ ok: false, error: result.error });
+        return;
+      }
+      res.json({
+        ok: true,
+        emailStatus: result.emailStatus,
+        whatsappStatus: result.whatsappStatus,
+        chatDelivered: result.chatDelivered,
+        timestamp: result.timestamp
+      });
+    })
+  );
 
   return router;
 }

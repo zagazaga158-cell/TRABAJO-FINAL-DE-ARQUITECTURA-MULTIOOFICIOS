@@ -61,15 +61,15 @@ export class JsonChatRepository implements ChatRepository {
     this.conversations = readJsonArray<ServerConversation>(this.filePath);
   }
 
-  getAll(): ServerConversation[] {
+  async getAll(): Promise<ServerConversation[]> {
     return this.conversations;
   }
 
-  count(): number {
+  async count(): Promise<number> {
     return this.conversations.length;
   }
 
-  upsertConversation(payload: EnsureConversationInput): ServerConversation {
+  async upsertConversation(payload: EnsureConversationInput): Promise<ServerConversation> {
     let existing = this.conversations.find(c => c.id === payload.conversationId);
     const now = Date.now();
 
@@ -143,9 +143,9 @@ export class JsonChatRepository implements ChatRepository {
     return existing;
   }
 
-  appendMessage(
+  async appendMessage(
     input: AppendMessageInput
-  ): { conversation: ServerConversation; message: ServerChatMessage; isDuplicate: boolean } | null {
+  ): Promise<{ conversation: ServerConversation; message: ServerChatMessage; isDuplicate: boolean } | null> {
     const conv = this.conversations.find(c => c.id === input.conversationId);
     if (!conv) return null;
 
@@ -189,12 +189,12 @@ export class JsonCulqiTransactionRepository implements CulqiTransactionRepositor
     ensureDirectory(this.dataDir);
   }
 
-  findAll(): CulqiTransactionRecord[] {
+  async findAll(): Promise<CulqiTransactionRecord[]> {
     return readJsonArray<CulqiTransactionRecord>(this.filePath);
   }
 
-  save(tx: CulqiTransactionRecord): void {
-    const all = this.findAll();
+  async save(tx: CulqiTransactionRecord): Promise<void> {
+    const all = await this.findAll();
     all.unshift(tx);
     writeJsonArray(this.dataDir, this.filePath, all.slice(0, 500));
   }
@@ -210,7 +210,7 @@ export class JsonDispatchLogRepository implements DispatchLogRepository {
     ensureDirectory(this.dataDir);
   }
 
-  append(entry: DispatchLogEntry): void {
+  async append(entry: DispatchLogEntry): Promise<void> {
     const logs = readJsonArray<DispatchLogEntry>(this.filePath);
     logs.unshift(entry);
     writeJsonArray(this.dataDir, this.filePath, logs.slice(0, 200));

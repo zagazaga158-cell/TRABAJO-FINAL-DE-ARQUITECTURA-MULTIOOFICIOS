@@ -66,7 +66,7 @@ export class DispatchOrderNotificationsUseCase {
         ? 'Anónimo (No registrado)'
         : clienteNombre || 'Usuario Registrado';
 
-      const conv = this.chatRepo.upsertConversation({
+      const conv = await this.chatRepo.upsertConversation({
         conversationId: convId,
         ordenId,
         servicioTitulo: w.titulo || servicioTitulo || `Orden ${ordenId}`,
@@ -84,7 +84,7 @@ export class DispatchOrderNotificationsUseCase {
       });
 
       if (whatsappMessage) {
-        const msgResult = this.chatRepo.appendMessage({
+        const msgResult = await this.chatRepo.appendMessage({
           conversationId: conv.id,
           messageId: `auto-order-${ordenId}-${normalizePhone(w.telefono)}`,
           senderId: isAnonOrder ? 'GUEST' : clienteId,
@@ -127,7 +127,7 @@ export class DispatchOrderNotificationsUseCase {
       whatsappStatus,
       chatDelivered: true
     };
-    this.dispatchLogRepo.append(logEntry);
+    await this.dispatchLogRepo.append(logEntry);
 
     return {
       ok: true,

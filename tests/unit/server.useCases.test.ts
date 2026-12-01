@@ -4,7 +4,10 @@ import {
   ListApprovedServicesUseCase,
   QuoteEscrowUseCase
 } from '../../server/application/catalogUseCases';
-import { ProcessCulqiChargeUseCase } from '../../server/application/paymentUseCases';
+import {
+  ListCulqiTransactionsUseCase,
+  ProcessCulqiChargeUseCase
+} from '../../server/application/paymentUseCases';
 import {
   canUserAccessConversation,
   isUnregisteredSender,
@@ -78,8 +81,10 @@ describe('Clean Architecture Backend — Reglas de Dominio y Casos de Uso (SOLID
   it('ProcessCulqiChargeUseCase opera desacoplado sobre puertos mock (DIP) e invalida caché', async () => {
     const saved: CulqiTransactionRecord[] = [];
     const mockRepo: CulqiTransactionRepository = {
-      findAll: () => saved,
-      save: tx => saved.push(tx)
+      findAll: async () => saved,
+      save: async tx => {
+        saved.push(tx);
+      }
     };
     const mockGateway: PaymentGateway = {
       getPublicConfig: () => ({
@@ -125,6 +130,15 @@ describe('Clean Architecture Backend — Reglas de Dominio y Casos de Uso (SOLID
     expect(res.ok).toBe(true);
     expect(saved).toHaveLength(1);
     expect(cache.get('culqi:transactions')).toBeNull();
+
+    const listTxUc = new ListCulqiTransactionsUseCase(mockRepo, cache);
+    const listedFirst = await listTxUc.execute();
+    expect(listedFirst.cacheHit).toBe(false);
+    expect(listedFirst.entry.value.transactions).toHaveLength(1);
+
+    const listedSecond = await listTxUc.execute();
+    expect(listedSecond.cacheHit).toBe(true);
+    expect(listedSecond.entry.value.transactions).toHaveLength(1);
   });
 
   it('QuoteEscrowUseCase y ListApprovedServicesUseCase aplican reglas de dominio y caché', () => {

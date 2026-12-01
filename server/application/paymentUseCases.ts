@@ -40,16 +40,17 @@ export class ListCulqiTransactionsUseCase {
     private readonly cache: CacheStore
   ) {}
 
-  execute(): {
+  async execute(): Promise<{
     entry: CacheEntry<{ ok: true; transactions: CulqiTransactionRecord[] }>;
     cacheHit: boolean;
-  } {
+  }> {
     const cacheKey = 'culqi:transactions';
     let entry = this.cache.get<{ ok: true; transactions: CulqiTransactionRecord[] }>(cacheKey);
     const cacheHit = Boolean(entry);
 
     if (!entry) {
-      entry = this.cache.set(cacheKey, { ok: true, transactions: this.txRepo.findAll() }, 30_000);
+      const transactions = await this.txRepo.findAll();
+      entry = this.cache.set(cacheKey, { ok: true, transactions }, 30_000);
     }
 
     return { entry, cacheHit };
@@ -79,7 +80,7 @@ export class ProcessCulqiChargeUseCase {
       return result;
     }
 
-    this.txRepo.save(result.transaction);
+    await this.txRepo.save(result.transaction);
     this.cache.del('culqi:transactions');
     return { ok: true, statusCode: 200, transaction: result.transaction };
   }

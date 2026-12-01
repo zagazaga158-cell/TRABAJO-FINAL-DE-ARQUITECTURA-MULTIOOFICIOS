@@ -42,21 +42,21 @@ export interface CacheStore {
 }
 
 export interface ChatRepository {
-  getAll(): ServerConversation[];
-  count(): number;
-  upsertConversation(input: EnsureConversationInput): ServerConversation;
+  getAll(): Promise<ServerConversation[]>;
+  count(): Promise<number>;
+  upsertConversation(input: EnsureConversationInput): Promise<ServerConversation>;
   appendMessage(
     input: AppendMessageInput
-  ): { conversation: ServerConversation; message: ServerChatMessage; isDuplicate: boolean } | null;
+  ): Promise<{ conversation: ServerConversation; message: ServerChatMessage; isDuplicate: boolean } | null>;
 }
 
 export interface CulqiTransactionRepository {
-  findAll(): CulqiTransactionRecord[];
-  save(tx: CulqiTransactionRecord): void;
+  findAll(): Promise<CulqiTransactionRecord[]>;
+  save(tx: CulqiTransactionRecord): Promise<void>;
 }
 
 export interface DispatchLogRepository {
-  append(entry: DispatchLogEntry): void;
+  append(entry: DispatchLogEntry): Promise<void>;
 }
 
 export interface PaymentGatewayResult {

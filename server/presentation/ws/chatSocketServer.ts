@@ -44,14 +44,39 @@ export class ChatSocketServer implements ChatEventPublisher {
     this.wss.on('connection', ws => {
       ws.send(JSON.stringify({ type: 'chat:connected', timestamp: Date.now() }));
 
-      ws.on('message', data => {
+      ws.on('error', err => {
+        console.error('[WS /ws/chat] Error en conexión:', err.message);
+      });
+
+      ws.on('message', async data => {
         try {
           const parsed = JSON.parse(data.toString());
           if (parsed?.type === 'chat:send' && parsed.conversationId && parsed.text) {
-            this.getSendChatMessageUseCase().execute(parsed, { allowUnregistered: true });
+            const result = await this.getSendChatMessageUseCase().execute(parsed, {
+              allowUnregistered: true
+            });
+            if ('error' in result && ws.readyState === WebSocket.OPEN) {
+              ws.send(
+                JSON.stringify({
+                  type: 'chat:error',
+                  statusCode: result.statusCode,
+                  error: result.error
+                })
+              );
+            }
           }
         } catch (err) {
-          console.error('Invalid WS message:', err);
+          const safeMsg = err instanceof Error ? err.message : 'Error procesando mensaje WS';
+          console.error('[WS /ws/chat] Error procesando mensaje:', safeMsg);
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(
+              JSON.stringify({
+                type: 'chat:error',
+                statusCode: 500,
+                error: 'No se pudo procesar el mensaje en este momento.'
+              })
+            );
+          }
         }
       });
     });

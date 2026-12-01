@@ -23,17 +23,17 @@ export class ListConversationsUseCase {
     private readonly cache: CacheStore
   ) {}
 
-  execute(query: { role: string; userId: string; dni: string; telefono: string }): {
+  async execute(query: { role: string; userId: string; dni: string; telefono: string }): Promise<{
     entry: CacheEntry<{ conversations: ServerConversation[] }>;
     cacheHit: boolean;
-  } {
+  }> {
     const normalizedTel = normalizePhone(query.telefono);
     const cacheKey = `chat:conv:${query.role}:${query.userId}:${query.dni}:${normalizedTel}`;
     let entry = this.cache.get<{ conversations: ServerConversation[] }>(cacheKey);
     const cacheHit = Boolean(entry);
 
     if (!entry) {
-      const all = this.chatRepo.getAll();
+      const all = await this.chatRepo.getAll();
       const filtered =
         query.role === 'ADMIN'
           ? all
@@ -62,14 +62,16 @@ export class EnsureConversationUseCase {
     private readonly publisher: ChatEventPublisher
   ) {}
 
-  execute(
+  async execute(
     input: Partial<EnsureConversationInput>
-  ): { ok: true; conversation: ServerConversation } | { ok: false; statusCode: 400; error: string } {
+  ): Promise<
+    { ok: true; conversation: ServerConversation } | { ok: false; statusCode: 400; error: string }
+  > {
     if (!input.conversationId) {
       return { ok: false, statusCode: 400, error: 'conversationId requerido' };
     }
 
-    const conv = this.chatRepo.upsertConversation(input as EnsureConversationInput);
+    const conv = await this.chatRepo.upsertConversation(input as EnsureConversationInput);
     this.cache.invalidateByPrefix('chat:conv:');
     this.publisher.broadcast({ type: 'chat:conversation', conversation: conv });
     return { ok: true, conversation: conv };
@@ -83,10 +85,10 @@ export class SendChatMessageUseCase {
     private readonly publisher: ChatEventPublisher
   ) {}
 
-  execute(
+  async execute(
     body: Record<string, unknown>,
     options?: { allowUnregistered?: boolean }
-  ):
+  ): Promise<
     | {
         ok: true;
         statusCode: 200;
@@ -94,7 +96,8 @@ export class SendChatMessageUseCase {
         conversation: ServerConversation;
         isDuplicate: boolean;
       }
-    | { ok: false; statusCode: 400 | 401 | 404; error: string } {
+    | { ok: false; statusCode: 400 | 401 | 404; error: string }
+  > {
     const conversationId = String(body.conversationId || '').trim();
     const text = String(body.text || '');
     if (!conversationId || !text) {
@@ -116,7 +119,7 @@ export class SendChatMessageUseCase {
       };
     }
 
-    const result = this.chatRepo.appendMessage({
+    const result = await this.chatRepo.appendMessage({
       conversationId,
       messageId: body.messageId ? String(body.messageId) : undefined,
       senderId: rawSenderId || 'GUEST',
