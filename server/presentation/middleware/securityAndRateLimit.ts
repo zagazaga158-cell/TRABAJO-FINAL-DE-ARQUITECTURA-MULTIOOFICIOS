@@ -19,6 +19,7 @@ export function createSecurityAndRateLimitMiddleware(options: SecurityMiddleware
     res.setHeader('X-Instance-Id', options.instanceId);
 
     const isRateLimitedRoute =
+      req.method !== 'OPTIONS' &&
       req.path.startsWith('/api/') &&
       req.path !== '/api/health' &&
       req.path !== '/api/openapi.json' &&

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useConecta } from '../context/ConectaContext';
+import { apiUrl } from '../config/api';
 import {
   CulqiPaymentReceipt,
   EstadoCuentaUsuario,
@@ -135,7 +136,7 @@ export const TecnicoAdminView: React.FC = () => {
 
   useEffect(() => {
     if (adminTab !== 'billetera') return;
-    fetch('/api/payments/culqi/transactions')
+    fetch(apiUrl('/api/payments/culqi/transactions'))
       .then(r => r.json())
       .then(data => {
         if (Array.isArray(data?.transactions)) {
@@ -1434,7 +1435,7 @@ export const TecnicoAdminView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  fetch('/api/payments/culqi/transactions')
+                  fetch(apiUrl('/api/payments/culqi/transactions'))
                     .then(r => r.json())
                     .then(data => {
                       if (Array.isArray(data?.transactions)) setCulqiTxs(data.transactions);

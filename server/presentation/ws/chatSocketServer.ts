@@ -13,7 +13,33 @@ export class ChatSocketServer implements ChatEventPublisher {
     server: http.Server,
     private readonly getSendChatMessageUseCase: () => SendChatMessageUseCase
   ) {
-    this.wss = new WebSocketServer({ server, path: '/ws/chat' });
+    
+    this.wss = new WebSocketServer({
+      server,
+      path: '/ws/chat',
+      verifyClient: (info, callback) => {
+        const allowedOrigins = new Set([
+          'https://trabajaya-ya.bid',
+          'https://www.trabajaya-ya.bid',
+          'https://api.trabajaya-ya.bid'
+        ]);
+        const localOriginRegex = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+        const origin = info.origin;
+
+        // Clientes no-navegador (pruebas de integración/healthchecks) no envían cabecera Origin.
+        // En navegadores, se valida estrictamente contra dominios oficiales y localhost en dev/test.
+        if (
+          !origin ||
+          allowedOrigins.has(origin) ||
+          (process.env.NODE_ENV !== 'production' && localOriginRegex.test(origin))
+        ) {
+          callback(true);
+        } else {
+          callback(false, 403, 'Origen no permitido');
+        }
+      }
+    });
+
 
     this.wss.on('connection', ws => {
       ws.send(JSON.stringify({ type: 'chat:connected', timestamp: Date.now() }));

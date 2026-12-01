@@ -1,6 +1,7 @@
 import path from 'path';
 import http from 'http';
 import express from 'express';
+import cors from 'cors';
 import dotenv from 'dotenv';
 import {
   GetServiceByIdUseCase,
@@ -38,6 +39,23 @@ export type {
 
 dotenv.config();
 
+const PRODUCTION_ALLOWED_ORIGINS = new Set([
+  'https://trabajaya-ya.bid',
+  'https://www.trabajaya-ya.bid',
+  'https://api.trabajaya-ya.bid'
+]);
+
+const LOCAL_DEV_ORIGIN_REGEX = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
+export function isAllowedOrigin(origin: string | undefined): boolean {
+  if (!origin) return true;
+  if (PRODUCTION_ALLOWED_ORIGINS.has(origin)) return true;
+  if (process.env.NODE_ENV !== 'production' && LOCAL_DEV_ORIGIN_REGEX.test(origin)) {
+    return true;
+  }
+  return false;
+}
+
 const PORT = Number(process.env.PORT || 3000);
 
 /**
@@ -53,8 +71,26 @@ export async function createAppServer(options?: {
   );
 
   const app = express();
+
   app.disable('x-powered-by');
+
+  // CORS: permitir solicitudes desde el frontend oficial de TrabajaYa Perú (y entorno local en dev/test).
+  const corsOptions: cors.CorsOptions = {
+    origin: (origin, callback) => {
+      callback(null, isAllowedOrigin(origin));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'If-None-Match'],
+    exposedHeaders: ['ETag', 'X-Cache', 'X-Instance-Id', 'X-RateLimit-Limit', 'X-RateLimit-Remaining'],
+    optionsSuccessStatus: 204
+  };
+
+  app.use(cors(corsOptions));
+  app.options('*', cors(corsOptions));
+
   app.use(express.json({ limit: '2mb' }));
+
 
   app.use(
     createSecurityAndRateLimitMiddleware({

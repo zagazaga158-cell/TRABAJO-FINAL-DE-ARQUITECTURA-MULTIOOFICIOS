@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useConecta } from '../context/ConectaContext';
+import { apiUrl } from '../config/api';
 import {
   X,
   Layers,
@@ -74,7 +75,7 @@ export const ArchitectureModal: React.FC = () => {
   const fetchLiveCacheStats = async () => {
     setLoadingCache(true);
     try {
-      const res = await fetch('/api/cache/stats');
+      const res = await fetch(apiUrl('/api/cache/stats'));
       if (res.ok) {
         const data = (await res.json()) as LiveCacheResponse;
         setLiveCache(data);
@@ -365,7 +366,7 @@ export const ArchitectureModal: React.FC = () => {
                 </div>
                 <div className="flex flex-wrap gap-2 shrink-0">
                   <a
-                    href="/api-docs"
+                    href={apiUrl('/api-docs')}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition-colors"
@@ -374,7 +375,7 @@ export const ArchitectureModal: React.FC = () => {
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                   <a
-                    href="/api/openapi.json"
+                    href={apiUrl('/api/openapi.json')}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/15 transition-colors"
@@ -545,7 +546,7 @@ export const ArchitectureModal: React.FC = () => {
           </div>
           <div className="flex items-center gap-2">
             <a
-              href="/api-docs"
+              href={apiUrl('/api-docs')}
               target="_blank"
               rel="noreferrer"
               className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-all inline-flex items-center gap-1.5"

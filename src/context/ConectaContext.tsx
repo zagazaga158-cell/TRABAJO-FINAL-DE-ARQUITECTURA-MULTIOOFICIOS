@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
+import { apiUrl, getChatWebSocketUrl } from '../config/api';
 import {
   Servicio,
   ItemCarrito,
@@ -900,7 +901,8 @@ export const ConectaProvider: React.FC<{ children: ReactNode }> = ({ children })
         if (currentUser.dni) params.set('dni', currentUser.dni);
         if (currentUser.telefonoWhatsapp) params.set('telefono', currentUser.telefonoWhatsapp);
       }
-      const res = await fetch(`/api/chat/conversations?${params.toString()}`);
+      
+      const res = await fetch(apiUrl(`/api/chat/conversations?${params.toString()}`));
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.conversations)) {
@@ -921,8 +923,7 @@ export const ConectaProvider: React.FC<{ children: ReactNode }> = ({ children })
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
     const connectWs = () => {
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${protocol}//${window.location.host}/ws/chat`);
+      const ws = new WebSocket(getChatWebSocketUrl());
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -2678,7 +2679,7 @@ export const ConectaProvider: React.FC<{ children: ReactNode }> = ({ children })
     };
 
     try {
-      const res = await fetch('/api/chat/conversations/ensure', {
+      const res = await fetch(apiUrl('/api/chat/conversations/ensure'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -2745,7 +2746,7 @@ export const ConectaProvider: React.FC<{ children: ReactNode }> = ({ children })
     const senderName = currentUser.nombreCompleto;
 
     try {
-      const res = await fetch('/api/chat/messages', {
+      const res = await fetch(apiUrl('/api/chat/messages'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -2947,7 +2948,7 @@ export const ConectaProvider: React.FC<{ children: ReactNode }> = ({ children })
     const correoData = buildCorreoSolicitudTrabajador(orden, primerTrabajador?.nombre);
 
     try {
-      const resp = await fetch('/api/notifications/dispatch-order', {
+      const resp = await fetch(apiUrl('/api/notifications/dispatch-order'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CulqiPaymentReceipt } from '../types';
+import { apiUrl } from '../config/api';
 import {
   X,
   CreditCard,
@@ -144,7 +145,7 @@ export const CulqiCheckoutModal: React.FC<CulqiCheckoutModalProps> = ({
     setIsProcessing(false);
 
     let active = true;
-    fetch('/api/payments/culqi/config')
+    fetch(apiUrl('/api/payments/culqi/config'))
       .then(r => r.json())
       .then(async (data: CulqiConfigResponse) => {
         if (!active) return;
@@ -177,7 +178,7 @@ export const CulqiCheckoutModal: React.FC<CulqiCheckoutModalProps> = ({
     setIsProcessing(true);
     setErrorMsg(null);
     try {
-      const resp = await fetch('/api/payments/culqi/charge', {
+      const resp = await fetch(apiUrl('/api/payments/culqi/charge'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
