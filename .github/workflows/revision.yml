@@ -7,8 +7,12 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   revisar:
+    name: Lint + TypeScript + Jest + Build + Audit
     runs-on: ubuntu-latest
 
     steps:
@@ -27,8 +31,11 @@ jobs:
       - name: Revisar TypeScript
         run: npm run typecheck --if-present
 
-      - name: Ejecutar pruebas
-        run: npm test --if-present
+      - name: Ejecutar Lint
+        run: npm run lint --if-present
+
+      - name: Ejecutar pruebas Jest y Coverage
+        run: npm test --if-present -- --coverage
 
       - name: Compilar proyecto
         run: npm run build
